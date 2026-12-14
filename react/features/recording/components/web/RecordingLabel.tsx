@@ -107,7 +107,9 @@ class RecordingLabel extends AbstractRecordingLabel<IProps> {
                 <Label
                     className = { classes.record }
                     icon = { icon }
-                    onClick = { this._onClick } />
+                    onClick = { this._onClick }
+                    // Visible on phones too, where the tooltip can't be hovered.
+                    text = { isRecording ? t('videoStatus.audioOnlyRecording') : undefined } />
             </Tooltip>
         );
     }
