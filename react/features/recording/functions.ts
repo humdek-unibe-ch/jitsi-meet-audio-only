@@ -5,7 +5,11 @@ import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
 import { JitsiRecordingConstants } from '../base/lib-jitsi-meet';
 import { getSoundFileSrc } from '../base/media/functions';
-import { getLocalParticipant, getRemoteParticipants } from '../base/participants/functions';
+import {
+    getLocalParticipant,
+    getRemoteParticipants,
+    isLocalParticipantModerator
+} from '../base/participants/functions';
 import { registerSound, unregisterSound } from '../base/sounds/actions';
 import { isEmbedded, isEmbeddedFromSameDomain } from '../base/util/embedUtils';
 import { isSpotTV } from '../base/util/spot';
@@ -164,6 +168,19 @@ export function getSessionStatusToShow(state: IReduxState, mode: string): string
  */
 export function supportsLocalRecording() {
     return LocalRecordingManager.isSupported() && (!isEmbedded() || isEmbeddedFromSameDomain());
+}
+
+/**
+ * Returns whether this participant may record locally. Reserved for moderators: interview
+ * participants are recorded with their consent, but must not record themselves.
+ *
+ * @param {IReduxState} state - The redux state to search in.
+ * @returns {boolean}
+ */
+export function isLocalRecordingAllowed(state: IReduxState) {
+    return !state['features/base/config'].localRecording?.disable
+        && supportsLocalRecording()
+        && isLocalParticipantModerator(state);
 }
 
 /**
@@ -350,10 +367,12 @@ export function getRecordButtonProps(state: IReduxState) {
     // its own to be visible or not.
     const {
         recordingService,
-        localRecording,
         transcription
     } = state['features/base/config'];
-    const localRecordingEnabled = !localRecording?.disable && supportsLocalRecording();
+
+    // A running recording keeps the button, so it can always be stopped.
+    const localRecordingEnabled = isLocalRecordingAllowed(state)
+        || Boolean(state['features/recording'].localRecordingRunning);
 
     const dropboxEnabled = isDropboxEnabled(state);
     const recordingEnabled = recordingService?.enabled || dropboxEnabled;

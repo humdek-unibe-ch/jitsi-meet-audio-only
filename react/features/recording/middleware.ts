@@ -456,6 +456,12 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
         const { localRecording } = getState()['features/base/config'];
         const { onlySelf } = action;
 
+        // Also guards the entry points that skip the dialog (external API, console).
+        if (!isLocalParticipantModerator(getState())) {
+            logger.warn('Local recording is reserved for moderators');
+            break;
+        }
+
         LocalRecordingManager.startLocalRecording({
             dispatch,
             getState

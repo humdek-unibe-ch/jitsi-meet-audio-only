@@ -9,7 +9,7 @@ import { isLocalParticipantModerator } from '../../../base/participants/function
 import AbstractButton, { IProps as AbstractButtonProps } from '../../../base/toolbox/components/AbstractButton';
 import { maybeShowPremiumFeatureDialog } from '../../../jaas/actions';
 import { canAddTranscriber } from '../../../transcribing/functions';
-import { canStopRecording, getRecordButtonProps, supportsLocalRecording } from '../../functions';
+import { canStopRecording, getRecordButtonProps, isLocalRecordingAllowed } from '../../functions';
 
 /**
  * The type of the React {@code Component} props of
@@ -144,8 +144,7 @@ export function _mapStateToProps(state: IReduxState) {
         tooltip: _tooltip,
         visible
     } = getRecordButtonProps(state);
-    const { localRecording } = state['features/base/config'];
-    const localRecordingEnabled = !localRecording?.disable && supportsLocalRecording();
+    const localRecordingEnabled = isLocalRecordingAllowed(state);
     const isModerator = isLocalParticipantModerator(state);
     const hasRecordingJwt = isJwtFeatureEnabled(state, MEET_FEATURES.RECORDING, false);
 

@@ -41,7 +41,7 @@ import {
     isRecordingRunning,
     isRecordingSharingEnabled,
     shouldAutoTranscribeOnRecord,
-    supportsLocalRecording
+    isLocalRecordingAllowed
 } from '../../functions';
 import { ISessionData } from '../../reducer';
 
@@ -823,7 +823,6 @@ export function mapStateToProps(state: IReduxState, _ownProps: any) {
     const {
         recordingService,
         dropbox = { appKey: undefined },
-        localRecording,
         recordings = { recordAudioAndVideo: true }
     } = state['features/base/config'];
     const {
@@ -855,7 +854,7 @@ export function mapStateToProps(state: IReduxState, _ownProps: any) {
         _isLiveStreamRunning: isLiveStreamingRunning(state),
         _isVpaas: isVpaasMeeting(state),
         _localRecording: Boolean(state['features/recording'].localRecordingRunning),
-        _localRecordingAvailable: !localRecording?.disable && supportsLocalRecording(),
+        _localRecordingAvailable: isLocalRecordingAllowed(state),
         _recordingRunning: canManageRecordingOrTranscription
             ? isRecordingRunning(state)
             : Boolean(state['features/recording'].localRecordingRunning),
