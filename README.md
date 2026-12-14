@@ -1,10 +1,10 @@
 # Jitsi Meet: audio-only recording
 
-Audience: developers and IT operators
-Status: tested locally, not yet deployed
-Applies to: Jitsi Meet stable release `jitsi-meet_11509` (docker-jitsi-meet `stable-11509-1`)
-Last verified: 2026-12-14
-Source of truth: the commits on `main` after tag `jitsi-meet_11509`, and `deploy/`
+- **Audience:** developers and IT operators
+- **Status:** tested locally, not yet deployed
+- **Applies to:** Jitsi Meet stable release `jitsi-meet_11509` (docker-jitsi-meet `stable-11509-1`)
+- **Last verified:** 2026-12-14
+- **Source of truth:** the commits on `main` after tag `jitsi-meet_11509`, and `deploy/`
 
 A fork of [jitsi/jitsi-meet](https://github.com/jitsi/jitsi-meet) for research interviews where participants consent to their **voice** being recorded, not their picture. Jitsi's local recording normally records the browser tab with video. Here it records only the call's audio, and only the moderator can start it.
 
