@@ -1,87 +1,80 @@
-# <p align="center">Jitsi Meet</p>
+# Jitsi Meet: audio-only recording
 
-Jitsi Meet is a set of Open Source projects which empower users to use and deploy
-video conferencing platforms with state-of-the-art video quality and features.
+Audience: developers and IT operators
+Status: tested locally, not yet deployed
+Applies to: Jitsi Meet stable release `jitsi-meet_11509` (docker-jitsi-meet `stable-11509-1`)
+Last verified: 2026-12-14
+Source of truth: the commits on `main` after tag `jitsi-meet_11509`, and `deploy/`
 
-<hr />
+A fork of [jitsi/jitsi-meet](https://github.com/jitsi/jitsi-meet) for research interviews where participants consent to their **voice** being recorded, not their picture. Jitsi's local recording normally records the browser tab with video. Here it records only the call's audio, and only the moderator can start it.
 
-<p align="center">
-<img src="https://raw.githubusercontent.com/jitsi/jitsi-meet/master/readme-img1.png" width="900" />
-</p>
+Only the Jitsi **web** front end changes. Prosody, Jicofo and JVB stay the official docker-jitsi-meet images.
 
-<hr />
+## What is different from upstream
 
-Amongst others here are the main features Jitsi Meet offers:
+Each item is one commit on `main`, so `git log jitsi-meet_11509..main` lists them all.
 
-* Support for all current browsers
-* Mobile applications
-* Web and native SDKs for integration
-* HD audio and video
-* Content sharing
-* Raise hand and reactions
-* Chat with private conversations
-* Polls
-* Virtual backgrounds
+| Change | Effect |
+|---|---|
+| Audio-only local recording | The recording mixes the audio of everyone in the call into one WebM/Opus file, saved on the recording person's computer. No camera picture, no screen or tab capture, no "share this tab" prompt. A recording started while everyone is muted still works. |
+| Moderator-only recording | Only moderators see the Record option. A start from anywhere else (external API, console) is refused. A running recording can always be stopped. |
+| "Audio only" texts | The recording badge shows "Audio only" (visible on phones too), and the recording dialog and notifications say that only sound is recorded. English and German. |
+| No recording sound | The spoken "recording is on/off" is off; it disturbed speaker detection in transcription. The visible notice stays. (setting) |
+| No "record just myself" | The recording always covers the whole call. (setting) |
+| No app prompt on phones | Phones open the call in the browser; the store app is neither offered nor opened. (setting) |
+| Docker build | `deploy/Dockerfile` builds this source and places it in the official `jitsi/web` image. |
 
-And many more!
+The settings live in `deploy/custom-config.js`, not in the source.
 
-## Using Jitsi Meet
+Limits: a participant can still record with other tools (cover it in the consent form). A participant who installs the store app on their own bypasses the texts, but the app cannot record locally. Closing the tab during a recording can lose the file, so always click Stop first. The recording person needs desktop Chrome or Edge.
 
-Using Jitsi Meet is straightforward, as it's browser based. Head over to [meet.jit.si](https://meet.jit.si) and give it a try. It's scalable and free to use. All you need is a Google, Facebook or GitHub account in order to start a meeting. All browsers are supported!
+## See the changes
 
-Using mobile? No problem, you can either use your mobile web browser or our fully-featured
-mobile apps:
+```bash
+git log --oneline jitsi-meet_11509..main          # our commits
+git diff jitsi-meet_11509 -- react lang           # every source line we changed
+git format-patch jitsi-meet_11509 -o ../patches   # as patch files
+```
 
-| Android | Android (F-Droid) | iOS |
-|:-:|:-:|:-:|
-| [<img src="resources/img/google-play-badge.png" height="50">](https://play.google.com/store/apps/details?id=org.jitsi.meet) | [<img src="resources/img/f-droid-badge.png" height="50">](https://f-droid.org/packages/org.jitsi.meet/) | [<img src="resources/img/appstore-badge.png" height="50">](https://itunes.apple.com/us/app/jitsi-meet/id1165103905) |
+## Build
 
-If you are feeling adventurous and want to get an early scoop of the features as they are being
-developed you can also sign up for our open beta testing here:
+From the repository root, about 10 minutes:
 
-* [Android](https://play.google.com/apps/testing/org.jitsi.meet)
-* [iOS](https://testflight.apple.com/join/isy6ja7S)
+```bash
+docker build -f deploy/Dockerfile -t jitsi-web-audio-only:11509 .
+```
 
-## Running your own instance
+Each build tags the app file names with a hash of the bundle, because browsers keep them for a year.
 
-If you'd like to run your own Jitsi Meet installation head over to the [handbook](https://jitsi.github.io/handbook/docs/devops-guide/) to get started.
+## Run
 
-We provide Debian packages and a comprehensive Docker setup to make deployments as simple as possible.
-Advanced users also have the possibility of building all the components from source.
+Use [docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) at the matching release. Copy `deploy/docker-compose.override.yml` next to its `docker-compose.yml`, set the path to `custom-config.js`, then `docker compose up -d`.
 
-You can check the latest releases [here](https://jitsi.github.io/handbook/docs/releases).
+Keep authentication on, so participants never become moderators by joining first, and do not give them moderator rights in the call. Keep Jibri and transcription off.
 
-## Jitsi as a Service
+## Update to a new Jitsi release
 
-If you like the branding capabilities of running your own instance but you'd like
-to avoid dealing with the complexity of monitoring, scaling and updates, JaaS might be
-for you.
+Follow docker-jitsi-meet's stable releases, not upstream `master`. Release `stable-NNNNN-1` uses upstream tag `jitsi-meet_NNNNN`.
 
-[8x8 Jitsi as a Service (JaaS)](https://jaas.8x8.vc) is an enterprise-ready video meeting platform that allows developers, organizations and businesses to easily build and deploy video solutions. With Jitsi as a Service we now give you all the power of Jitsi running on our global platform so you can focus on building secure and branded video experiences.
+```bash
+git fetch upstream --tags
+git tag before-NNNNN main                          # rollback point
+git rebase --onto jitsi-meet_NNNNN jitsi-meet_11509 main
+```
 
-## Documentation
+1. On a conflict, fix the file, `git add` it, `git rebase --continue`. For this README, keep ours.
+2. Change the base image in `deploy/Dockerfile` to `ghcr.io/jitsi/web:stable-NNNNN-1`, and replace `11509` in this README and the image tag.
+3. Use the same release for prosody, jicofo and jvb.
+4. Build under the new tag, keep the old image for rollback, and run the checks below.
+5. Push with `git push --force-with-lease origin main`, since the rebase rewrites our commits.
 
-All the Jitsi Meet documentation is available in [the handbook](https://jitsi.github.io/handbook/).
+## Checks
 
-## Security
+1. Phone browser: the link opens the join screen without an app prompt.
+2. Moderator records through the menu: only a save prompt appears, no tab picker.
+3. The file has an audio track only (`ffprobe`), with both voices.
+4. A participant without moderator rights has no Record option.
 
-For a comprehensive description of all Jitsi Meet's security aspects, please check [this link](https://jitsi.org/security).
+## License
 
-For a detailed description of Jitsi Meet's End-to-End Encryption (E2EE) implementation,
-please check [this link](https://jitsi.org/e2ee-whitepaper/).
-
-For information on reporting security vulnerabilities in Jitsi Meet, see [SECURITY.md](./SECURITY.md).
-
-## Contributing
-
-If you are looking to contribute to Jitsi Meet, first of all, thank you! Please
-see our [guidelines for contributing](CONTRIBUTING.md).
-
-<br />
-<br />
-
-<footer>
-<p align="center" style="font-size: smaller;">
-Built with ❤️ by the Jitsi team at <a href="https://8x8.com" target="_blank">8x8</a> and our community.
-</p>
-</footer>
+Apache License 2.0, as upstream. See [LICENSE](LICENSE).
