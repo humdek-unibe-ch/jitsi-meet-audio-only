@@ -1,6 +1,5 @@
 // @ts-ignore
 import * as ebml from 'ts-ebml/dist/EBML.min.js';
-import { v4 as uuidV4 } from 'uuid';
 
 import { IStore } from '../../../app/types';
 import { getRoomName } from '../../../base/conference/functions';
@@ -8,8 +7,6 @@ import { isMobileBrowser } from '../../../base/environment/utils';
 import { browser } from '../../../base/lib-jitsi-meet';
 import { MEDIA_TYPE } from '../../../base/media/constants';
 import { getLocalTrack, getTrackState } from '../../../base/tracks/functions';
-import { isEmbedded } from '../../../base/util/embedUtils';
-import { stopLocalVideoRecording } from '../../actions.any';
 import logger from '../../logger';
 
 interface ISelfRecording {
@@ -48,9 +45,7 @@ interface ILocalRecordingManager {
  * corrected metadata, and after the recording is done, we do it again, this time with
  * the real duration, and overwrite the first part of the file.
  */
-const PREFERRED_MEDIA_TYPE = 'video/webm;codecs=vp8,opus';
-
-const VIDEO_BIT_RATE = 2500000; // 2.5Mbps in bits
+const PREFERRED_MEDIA_TYPE = 'audio/webm;codecs=opus';
 
 
 const LocalRecordingManager: ILocalRecordingManager = {
@@ -69,10 +64,6 @@ const LocalRecordingManager: ILocalRecordingManager = {
     writableStream: undefined,
 
     get mediaType() {
-        if (this.selfRecording.on && !this.selfRecording.withVideo) {
-            return 'audio/webm;';
-        }
-
         return PREFERRED_MEDIA_TYPE;
     },
 
@@ -144,7 +135,7 @@ const LocalRecordingManager: ILocalRecordingManager = {
      * @returns {void}
      */
     async startLocalRecording(store, onlySelf) {
-        const { dispatch, getState } = store;
+        const { getState } = store;
 
         this.roomName = getRoomName(getState()) ?? '';
 
@@ -158,100 +149,43 @@ const LocalRecordingManager: ILocalRecordingManager = {
         this.fileHandle = await window.showSaveFilePicker(options);
         this.writableStream = await this.fileHandle?.createWritable();
 
-        const supportsCaptureHandle = !isEmbedded();
-        const tabId = uuidV4();
-
         this.selfRecording.on = onlySelf;
-        let gdmStream: MediaStream = new MediaStream();
         const tracks = getTrackState(getState());
 
         if (onlySelf) {
             const audioTrack: MediaStreamTrack | undefined = getLocalTrack(tracks, MEDIA_TYPE.AUDIO)?.jitsiTrack?.track;
-            let videoTrack: MediaStreamTrack | undefined = getLocalTrack(tracks, MEDIA_TYPE.VIDEO)?.jitsiTrack?.track;
 
-            if (videoTrack && videoTrack.readyState !== 'live') {
-                videoTrack = undefined;
-            }
-
-            if (!audioTrack && !videoTrack) {
+            if (!audioTrack) {
                 throw new Error('NoLocalStreams');
             }
 
-            this.selfRecording.withVideo = Boolean(videoTrack);
-            const localTracks: MediaStreamTrack[] = [];
-
-            audioTrack && localTracks.push(audioTrack.clone());
-            videoTrack && localTracks.push(videoTrack.clone());
-            this.stream = new MediaStream(localTracks);
+            this.selfRecording.withVideo = false;
+            this.stream = new MediaStream([ audioTrack.clone() ]);
         } else {
-            if (supportsCaptureHandle) {
-                // @ts-ignore
-                navigator.mediaDevices.setCaptureHandleConfig({
-                    handle: `JitsiMeet-${tabId}`,
-                    permittedOrigins: [ '*' ]
-                });
-            }
-
-            gdmStream = await navigator.mediaDevices.getDisplayMedia({
-                video: {
-                    displaySurface: 'browser',
-                    frameRate: 30
-                },
-                audio: {
-                    autoGainControl: false,
-                    channelCount: 2,
-                    echoCancellation: false,
-                    noiseSuppression: false,
-                    // @ts-ignore
-                    restrictOwnAudio: false,
-                    // @ts-ignore
-                    suppressLocalAudioPlayback: false,
-                },
-                // @ts-ignore
-                preferCurrentTab: true,
-                surfaceSwitching: 'exclude'
-            });
-
-            const gdmVideoTrack = gdmStream.getVideoTracks()[0];
-
-            if (supportsCaptureHandle) {
-                const isBrowser = gdmVideoTrack.getSettings().displaySurface === 'browser';
-                const matchesHandle = (supportsCaptureHandle // @ts-ignore
-                    && gdmVideoTrack.getCaptureHandle()?.handle === `JitsiMeet-${tabId}`);
-
-                if (!isBrowser || !matchesHandle) {
-                    gdmStream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
-                    throw new Error('WrongSurfaceSelected');
-                }
-            }
-
+            // Audio only: mix the audio tracks the conference already has (local and remote),
+            // so no tab or screen capture is needed. Later tracks are added by the middleware.
             this.initializeAudioMixer();
+            await this.audioContext?.resume();
 
-            const gdmAudioTrack = gdmStream.getAudioTracks()[0];
+            // A silent source keeps the recorder writing while nobody is unmuted yet;
+            // without any input the file stays empty.
+            const silence = this.audioContext!.createConstantSource();
 
-            if (!gdmAudioTrack) {
-                throw new Error('NoAudioTrackFound');
-            }
+            silence.offset.value = 0;
+            silence.connect(this.audioDestination!);
+            silence.start();
 
-            this.addAudioTrackToLocalRecording(gdmAudioTrack);
+            tracks
+                .filter(t => t.mediaType === MEDIA_TYPE.AUDIO && t.jitsiTrack?.track)
+                .forEach(t => this.addAudioTrackToLocalRecording(t.jitsiTrack.track));
 
-            const localAudioTrack = getLocalTrack(tracks, MEDIA_TYPE.AUDIO)?.jitsiTrack?.track;
-
-            if (localAudioTrack) {
-                this.addAudioTrackToLocalRecording(localAudioTrack);
-            }
-
-            this.stream = new MediaStream([
-                ...this.audioDestination?.stream.getAudioTracks() || [],
-                gdmVideoTrack
-            ]);
+            this.stream = new MediaStream(this.audioDestination?.stream.getAudioTracks() || []);
         }
 
         this.recorder = new MediaRecorder(this.stream, {
             // @ts-ignore
             audioBitrateMode: 'constant',
-            mimeType: this.mediaType,
-            videoBitsPerSecond: VIDEO_BIT_RATE
+            mimeType: this.mediaType
         });
 
         // Serialize all chunk writes so the stop handler can await them before closing the
@@ -284,7 +218,6 @@ const LocalRecordingManager: ILocalRecordingManager = {
             const duration = Date.now() - this.startTime!;
 
             this.stream?.getTracks().forEach((track: MediaStreamTrack) => track.stop());
-            gdmStream?.getTracks().forEach((track: MediaStreamTrack) => track.stop());
 
             this.recorder = undefined;
             this.audioContext?.close();
@@ -315,16 +248,6 @@ const LocalRecordingManager: ILocalRecordingManager = {
             }
         });
 
-        if (!onlySelf) {
-            gdmStream?.addEventListener('inactive', () => {
-                dispatch(stopLocalVideoRecording());
-            });
-
-            this.stream.addEventListener('inactive', () => {
-                dispatch(stopLocalVideoRecording());
-            });
-        }
-
         this.recorder.start(5000);
     },
 
@@ -339,8 +262,6 @@ const LocalRecordingManager: ILocalRecordingManager = {
             && !browser.isReactNative()
             && !isMobileBrowser()
 
-            // @ts-expect-error
-            && Boolean(navigator.mediaDevices.setCaptureHandleConfig)
             // @ts-expect-error
             && typeof window.showSaveFilePicker !== 'undefined'
             && MediaRecorder.isTypeSupported(PREFERRED_MEDIA_TYPE);

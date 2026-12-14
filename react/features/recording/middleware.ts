@@ -636,8 +636,9 @@ MiddlewareRegistry.register(({ dispatch, getState }) => next => action => {
     case TRACK_ADDED: {
         const { track } = action;
 
+        // Remote tracks too: the recording is mixed from the conference tracks, not from the tab.
         if (LocalRecordingManager.isRecordingLocally()
-                && track.mediaType === MEDIA_TYPE.AUDIO && track.local) {
+                && track.mediaType === MEDIA_TYPE.AUDIO && track.jitsiTrack?.track) {
             const audioTrack = track.jitsiTrack.track;
 
             LocalRecordingManager.addAudioTrackToLocalRecording(audioTrack);
