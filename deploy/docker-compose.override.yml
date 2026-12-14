@@ -1,0 +1,7 @@
+# Copy next to docker-jitsi-meet's docker-compose.yml. Selects our web image and
+# mounts our settings. Adjust the path to custom-config.js to where this repository is.
+services:
+    web:
+        image: jitsi-web-audio-only:11509
+        volumes:
+            - ../jitsi-meet-audio-only/deploy/custom-config.js:/config/custom-config.js:ro
