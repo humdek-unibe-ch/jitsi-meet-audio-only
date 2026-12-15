@@ -48,9 +48,46 @@ Each build tags the app file names with a hash of the bundle, because browsers k
 
 ## Run
 
-Use [docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) at the matching release. Copy `deploy/docker-compose.override.yml` next to its `docker-compose.yml`, set the path to `custom-config.js`, then `docker compose up -d`.
+Use [docker-jitsi-meet](https://github.com/jitsi/docker-jitsi-meet) at the matching release (`stable-11509-1`). Prosody, Jicofo and JVB are its official images; only the web image is ours.
 
-Keep authentication on, so participants never become moderators by joining first, and do not give them moderator rights in the call. Keep Jibri and transcription off.
+### Server requirements
+
+- Linux with Docker and the Compose plugin. 4 CPU and 8 GB RAM are plenty for one-to-one audio calls.
+- A DNS name pointing to the server.
+- Open ports: TCP 443 (web), TCP 80 (only for Let's Encrypt), UDP 10000 (media).
+
+### Install
+
+1. Build the web image (see [Build](#build)) or load it on the server.
+2. Download docker-jitsi-meet `stable-11509-1` and copy these files from `deploy/` next to its `docker-compose.yml`:
+   - `env.example` (replaces the upstream one; holds our settings)
+   - `docker-compose.override.yml` (selects our web image; set the path to `custom-config.js`)
+   - `setup.sh` and `add-interviewer.sh`
+3. Run:
+
+```bash
+./setup.sh                  # creates .env with fresh service passwords and the config folders
+nano .env                   # PUBLIC_URL, HTTP_PORT=80, HTTPS_PORT=443, JVB_ADVERTISE_IPS=<public IP>,
+                            # and Let's Encrypt or your own certificate in config/web/keys/
+docker compose up -d
+./add-interviewer.sh <username> <password>
+```
+
+Interviewers log in to open a meeting; participants join with the link as guests. Do not give participants moderator rights in the call.
+
+For a local test on Windows, keep `PUBLIC_URL=https://127.0.0.1:8443` and open that address in Chrome or Edge (not `localhost`: Docker Desktop on Windows does not forward IPv6).
+
+### Privacy settings (in `env.example`)
+
+| Setting | Effect |
+|---|---|
+| `ENABLE_AUTH=1`, `AUTH_TYPE=internal`, `ENABLE_GUESTS=1` | Only interviewers with an account open rooms; participants never become moderators by joining first |
+| `ENABLE_LOBBY=1` | The lobby is available; switch it on in a room under Security options if participants should wait to be let in |
+| `ENABLE_THIRD_PARTY_REQUESTS=0` | No avatars, fonts or other external requests |
+| `ENABLE_P2P=0`, `JVB_DISABLE_STUN=1` | Media always goes through this server; no public STUN servers |
+| `ENABLE_RECORDING=0`, `ENABLE_TRANSCRIPTIONS=0` | No Jibri, no server recording or transcription; recording happens only in the interviewer's browser |
+| `ENABLE_LOCAL_RECORDING_NOTIFY_ALL_PARTICIPANT=1` | Everyone sees when recording starts |
+| `DEFAULT_LANGUAGE=de`, `TZ=Europe/Zurich` | German interface, Swiss time |
 
 ## Update to a new Jitsi release
 
